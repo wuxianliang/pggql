@@ -596,6 +596,21 @@ like($primary->safe_psql('postgres', q(
     )), qr/^table durable\.nodes: DELETE: id\[gql\.graphid\]:'$logical_id'$/m,
     'logical decoding reads native deletes by replica identity');
 $primary->safe_psql('postgres', q(
+    CREATE TABLE logical_edge (
+        id gql.graphid PRIMARY KEY, source gql.graphid NOT NULL,
+        target gql.graphid NOT NULL, label text NOT NULL, properties jsonb NOT NULL,
+        kind text GENERATED ALWAYS AS ('e'::text) STORED
+    ) USING graph_edge_am;
+    INSERT INTO logical_edge (id, source, target, label, properties) VALUES ('1', '2', '3', 'KNOWS', '{}');
+));
+$error = '';
+isnt($primary->psql('postgres', q(UPDATE logical_edge SET label = ''), stderr => \$error), 0,
+    'logically logged edges reject labels a rewrite could not encode');
+like($error, qr/edge record label must not be empty/, 'empty edge label error is explicit');
+$primary->safe_psql('postgres', q(VACUUM FULL logical_edge; CLUSTER logical_edge USING logical_edge_pkey));
+is($primary->safe_psql('postgres', q(SELECT label FROM logical_edge; DROP TABLE logical_edge)), 'KNOWS',
+    'rewrites encode logically logged edges');
+$primary->safe_psql('postgres', q(
     SELECT gql.create_node('durable', '{"name":"heap layout"}');
     SELECT pg_drop_replication_slot('graph_changes');
 ));

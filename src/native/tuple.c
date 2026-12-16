@@ -119,6 +119,17 @@ validate_logical(HeapTuple tuple, TupleDesc desc, Datum *values, bool *nulls)
 		ereport(ERROR,
 				(errcode(ERRCODE_CHECK_VIOLATION),
 				 errmsg("native graph entity kind does not match its access method")));
+	/* Rewrites encode every row, so logical-layout rows must stay encodable. */
+	if (edge)
+	{
+		struct varlena *label = (struct varlena *) DatumGetPointer(values[3]);
+
+		if (!VARATT_IS_EXTERNAL(label) && !VARATT_IS_COMPRESSED(label) &&
+			VARSIZE_ANY_EXHDR(label) == 0)
+			ereport(ERROR,
+					(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
+					 errmsg("edge record label must not be empty")));
+	}
 	return kind;
 }
 

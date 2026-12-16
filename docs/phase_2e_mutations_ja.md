@@ -274,7 +274,7 @@ Snapshot で読み、書込み用にロックしない。
 古い REPEATABLE READ Snapshot では代わりに `40001` となり得る。
 deadlock や直列化失敗は呼出し元の再試行に委ね、隠さない。
 読取り専用トランザクションは書込みを拒否する。
-ID／端点、専用 MVCC／TOAST／WAL、`wal_level = logical` での専用行変更禁止は維持する。
+ID／端点、専用 MVCC／TOAST／WAL、`wal_level = logical` で専用行が heap 形式で格納される動作は維持する。
 ノード削除は cascade でなく RESTRICT のままとする
 （PostgreSQL 18 の RESTRICT 検査は `23001`）。
 隠れた参照エッジでもノード削除を妨げ得る。

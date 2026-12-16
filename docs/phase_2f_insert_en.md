@@ -301,8 +301,8 @@ The existing VOLATILE snapshots, read-only restrictions, `max_rows` and
 `max_mutations` apply. Only newly inserted graph entities count, not matched
 elements, reservations or trigger work. Statement errors and savepoint
 rollback remove inserted entities and their reservations. Committed IDs
-are not reused after deletion. The MVCC, WAL and `wal_level = logical`
-restrictions remain those of native storage.
+are not reused after deletion. MVCC, WAL and `wal_level = logical`
+behavior remain those of native storage.
 
 `query_insert`, `query_pattern_insert`, `query_insert_rls` and
 `storage_query_insert` cover binding cardinality, exact limits, path

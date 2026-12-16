@@ -186,8 +186,8 @@ R7／R8 について型付き SQL API、Snapshot、明示的な walk 資源エ�
 
 専用本体、slot、TOAST、索引構築、タプル rewrite を統合し、専用形式の受け入れ試験を設けた。
 基盤は標準ページ／MVCC ヘッダーと物理 heap WAL を維持する。
-PostgreSQL 18.7、固定列構成を要求し、AM の変換と
-`wal_level = logical` での専用行変更は非対応とする。
+PostgreSQL 18.7、固定列構成を要求し、AM の変換は非対応とする。
+`wal_level = logical` では論理デコードできるよう専用行を標準 heap タプル形式で格納する。
 今後のページ／MVCC 変更、バッファ直接読取りの Custom Scan、独自 WAL には
 R1〜R6 を改めて適用する。上の指摘は目標アーキテクチャのレビューとして維持し、
 heap 参照モデルだけでインストール対象の形式を検証したとはみなさない。

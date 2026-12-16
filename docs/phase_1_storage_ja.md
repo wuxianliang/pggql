@@ -191,9 +191,12 @@ datum は PostgreSQL とその toaster が生成したものを前提とし、
 読取り／書込み経路も descriptor を検査する。
 索引、ポリシー、権限、relation／schema の改名、VACUUM、対応する rewrite は通常の動作を維持する。
 Table AM の変更は非対応とし、layout trigger は無効化しない。
-専用行の変更／rewrite は `wal_level = replica` または `minimal` を要求し、
-`logical` では復号できない論理タプルを出力せず、専用データ変更前に `0A000` を返す。
-既存行の読取りは可能。論理レプリケーションには別の実装が必要。
+専用行の変更／rewrite はすべての `wal_level` で動作する。
+専用テーブルが論理ロギング対象（`wal_level = logical`）の間、新しい行版は
+コンパクトな専用本体ではなく標準 heap 形式で格納・WAL 記録されるため、
+論理デコードはグラフの挿入、更新（TOAST を含む）、削除を通常の heap タプルとして読める。
+削除と更新は復号した旧行から replica identity を記録する。読取りは両形式を受け付けるため、
+どちらの設定で書いた行も `wal_level` 変更後に読取り・更新できる。デコード結果は `test_decoding` で確認しており、論理レプリケーションの購読側での適用は未検証。
 
 ## グラフ所有権と ID
 
@@ -420,7 +423,9 @@ WAL はコア heap／B-tree／sequence のみで、独自 rmgr や
 復元先や物理レプリカでも、グラフを問い合わせる前に同じ拡張バイナリを導入する。
 TAP は Compaction commit 前後のプロセスクラッシュの replay、論理復元、`pg_basebackup`、
 hot standby の読取り／昇格、エッジ置換前の名前付き地点への archive PITR を扱い、
-両方向の探索、TOAST 属性、RLS を照合する。電源断の模擬や論理レプリケーションは検証しない。
+両方向の探索、TOAST 属性、RLS を照合する。電源断の模擬や論理レプリケーションの購読側は検証しないが、
+`wal_level = logical` での専用行の挿入、TOAST 更新、rollback、削除の `test_decoding` 出力、
+それらの行のクラッシュ回復、`replica` へ戻した後の読取りと更新は確認する。
 
 `storage` は独立した参照モデルとの開始点／方向／ホップ数の24通りを比較し、
 ID 枯渇、rollback、資源上限、保守も扱う。

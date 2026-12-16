@@ -240,10 +240,12 @@ store_tuple(HeapTuple tuple, TupleTableSlot *slot, Buffer buffer, bool transfer)
 	HeapTupleData saved = *tuple;
 
 	Assert(slot->tts_ops == &GqlTTSOps);
-	if (!(tuple->t_data->t_infomask2 & GQL_NATIVE_TUPLE))
+	/* Rows written while logically logged keep the standard heap layout. */
+	if (!(tuple->t_data->t_infomask2 & GQL_NATIVE_TUPLE) &&
+		HeapTupleHeaderGetNatts(tuple->t_data) != slot->tts_tupleDescriptor->natts)
 		ereport(ERROR,
 				(errcode(ERRCODE_DATA_CORRUPTED),
-				 errmsg("graph access method encountered a non-native tuple")));
+				 errmsg("graph access method encountered an invalid tuple")));
 	/* Input may be the slot's own workspace, which clearing must not destroy. */
 	if (gslot->logical != NULL)
 	{

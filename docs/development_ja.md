@@ -191,7 +191,8 @@ JIT、不適合 DDL の拒否を扱う。
 hot standby の読取り／昇格、archive PITR を追加し、
 Chunk 公開、ディレクトリの分割／統合、RLS と、
 replay／復元／standby を通した専用フレーム／TOAST の保持も扱う。
-専用行の変更は `wal_level = logical` を明示的に拒否し、論理レプリケーションは未実装。
+`wal_level = logical` では専用行の変更が論理デコード可能な heap 形式のタプルを格納し、
+`test_decoding` で確認する。論理レプリケーションの購読側は未検証。
 小規模な試験 VM によって、数億ノードの容量や性能数値を実証したとはみなさない。
 
 [Phase 2a の query 試験](phase_2a_query_ja.md)は parser／analyzer／実行、

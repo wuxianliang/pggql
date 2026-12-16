@@ -2385,7 +2385,7 @@ heap_prepare_insert(Relation relation, HeapTuple tup, TransactionId xid,
 	}
 	else if (HeapTupleHasExternal(tup) || tup->t_len > TOAST_TUPLE_THRESHOLD)
 		toasted = heap_toast_insert_or_update(relation, tup, NULL, options);
-	encoded = gql_native_encode(toasted, RelationGetDescr(relation));
+	encoded = gql_native_form(relation, toasted);
 	if (toasted != tup)
 		heap_freetuple(toasted);
 	return encoded;
@@ -4221,7 +4221,7 @@ l2:
 	{
 		HeapTuple	logical = heaptup;
 
-		heaptup = gql_native_encode(logical, RelationGetDescr(relation));
+		heaptup = gql_native_form(relation, logical);
 		if (logical != newtup)
 			heap_freetuple(logical);
 		newtupsize = MAXALIGN(heaptup->t_len);
@@ -9610,6 +9610,14 @@ ExtractReplicaIdentity(Relation relation, HeapTuple tp, bool key_required,
 	if (replident == REPLICA_IDENTITY_NOTHING)
 		return NULL;
 
+	/* Logical decoding reads the old tuple with the standard heap layout. */
+	if ((replident == REPLICA_IDENTITY_FULL || key_required) &&
+		(tp->t_data->t_infomask2 & GQL_NATIVE_TUPLE))
+	{
+		tp = gql_native_decode(tp, desc);
+		*copy = true;
+	}
+
 	if (replident == REPLICA_IDENTITY_FULL)
 	{
 		/*
@@ -9618,8 +9626,12 @@ ExtractReplicaIdentity(Relation relation, HeapTuple tp, bool key_required,
 		 */
 		if (HeapTupleHasExternal(tp))
 		{
+			HeapTuple	plain = tp;
+
+			tp = toast_flatten_tuple(plain, desc);
+			if (*copy)
+				heap_freetuple(plain);
 			*copy = true;
-			tp = toast_flatten_tuple(tp, desc);
 
 			/* see below */
 			Assert(!HeapTupleHeaderIsDatum(tp->t_data));
@@ -9642,7 +9654,12 @@ ExtractReplicaIdentity(Relation relation, HeapTuple tp, bool key_required,
 	 * constant true for key_required, so we can hit this case in deletes.)
 	 */
 	if (bms_is_empty(idattrs))
+	{
+		if (*copy)
+			heap_freetuple(tp);
+		*copy = false;
 		return NULL;
+	}
 
 	/*
 	 * Construct a new tuple containing only the replica identity columns,
@@ -9661,6 +9678,8 @@ ExtractReplicaIdentity(Relation relation, HeapTuple tp, bool key_required,
 	}
 
 	key_tuple = heap_form_tuple(desc, values, nulls);
+	if (*copy)
+		heap_freetuple(tp);
 	*copy = true;
 
 	bms_free(idattrs);

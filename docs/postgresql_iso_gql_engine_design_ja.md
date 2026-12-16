@@ -347,8 +347,8 @@ Phase 1b では[テスト専用の heap 参照モデル](phase_1b_reference_ja.m
 その形式自身の受け入れ試験で、RLS、SSI、古い Snapshot、並行公開、
 論理／物理復元、standby、PITR を扱う。
 物理的な専用フレーム／TOAST と rewrite／索引の受け入れ試験も含む。
-基盤は PostgreSQL 18.7 と固定列構成を要求し、AM の変換と
-`wal_level = logical` での専用行変更を拒否する。
+基盤は PostgreSQL 18.7 と固定列構成を要求し、AM の変換を拒否する。
+`wal_level = logical` では論理デコードできるよう専用行を heap タプル形式で格納する。
 GQL 適合性や数億ノードの容量の実証を表明するものではない。
 
 Phase 1 の最初のストレージ更新から、分離制御・復旧試験を導入する。

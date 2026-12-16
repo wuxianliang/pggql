@@ -191,7 +191,8 @@ logical/physical restore, hot standby, promotion, PITR and row security.
 Native bodies, slots, TOAST, index build and tuple rewrite are integrated and
 have native-format acceptance coverage. This baseline retains standard page/MVCC
 headers and physical heap WAL. It requires PostgreSQL 18.7, fixed column layouts,
-no AM conversion and no native row mutations at `wal_level = logical`.
+and no AM conversion; at `wal_level = logical` native rows use the standard heap
+tuple layout so logical decoding can read them.
 R1–R6 must be reopened for further page/MVCC changes, direct-buffer Custom Scan or
 custom WAL implementation. The findings above remain the target-architecture review,
 not claims that the heap oracle alone validates the installed format.

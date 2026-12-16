@@ -93,33 +93,20 @@ void
 gql_native_check_write(Relation relation)
 {
 	gql_native_check_relation(relation);
-	if (XLogLogicalInfoActive())
-		ereport(ERROR,
-				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-				 errmsg("pggql native writes do not support wal_level = logical"),
-				 errhint("Use wal_level = replica or minimal. Physical replication is supported.")));
 }
 
-HeapTuple
-gql_native_encode(HeapTuple tuple, TupleDesc desc)
+/* Checks the constraints that every stored graph row must satisfy. */
+static uint8
+validate_logical(HeapTuple tuple, TupleDesc desc, Datum *values, bool *nulls)
 {
 	uint8		kind = gql_native_check_desc(desc);
 	bool		edge = gql_edge_record_kind(kind);
-	int			label_index = edge ? 3 : 2;
-	int			property_index = edge ? 4 : 1;
-	Datum		values[8];
-	bool		nulls[lengthof(values)];
 	text	   *kind_value;
-	bytea	   *body;
-	Size		body_size;
-	Size		header = MAXALIGN(SizeofHeapTupleHeader);
-	HeapTuple	result;
-	int			i;
 
 	if (tuple->t_data->t_infomask2 & GQL_NATIVE_TUPLE)
 		elog(ERROR, "cannot encode an already-native graph tuple");
 	heap_deform_tuple(tuple, desc, values, nulls);
-	for (i = 0; i < desc->natts; i++)
+	for (int i = 0; i < desc->natts; i++)
 		if (nulls[i])
 			ereport(ERROR,
 					(errcode(ERRCODE_NOT_NULL_VIOLATION),
@@ -132,6 +119,43 @@ gql_native_encode(HeapTuple tuple, TupleDesc desc)
 		ereport(ERROR,
 				(errcode(ERRCODE_CHECK_VIOLATION),
 				 errmsg("native graph entity kind does not match its access method")));
+	return kind;
+}
+
+/*
+ * Returns the tuple to place on the page. Logical decoding reads WAL tuple
+ * data with the relation's descriptor, so a logically logged relation stores
+ * the standard heap layout; otherwise the compact native body is stored.
+ * Readers accept both layouts, which may coexist after wal_level changes.
+ */
+HeapTuple
+gql_native_form(Relation relation, HeapTuple tuple)
+{
+	Datum		values[8];
+	bool		nulls[lengthof(values)];
+	HeapTuple	result;
+
+	if (!RelationIsLogicallyLogged(relation))
+		return gql_native_encode(tuple, RelationGetDescr(relation));
+	validate_logical(tuple, RelationGetDescr(relation), values, nulls);
+	result = heap_copytuple(tuple);
+	result->t_data->t_infomask2 &= ~GQL_NATIVE_TUPLE;
+	return result;
+}
+
+HeapTuple
+gql_native_encode(HeapTuple tuple, TupleDesc desc)
+{
+	Datum		values[8];
+	bool		nulls[lengthof(values)];
+	uint8		kind = validate_logical(tuple, desc, values, nulls);
+	bool		edge = gql_edge_record_kind(kind);
+	int			label_index = edge ? 3 : 2;
+	int			property_index = edge ? 4 : 1;
+	bytea	   *body;
+	Size		body_size;
+	Size		header = MAXALIGN(SizeofHeapTupleHeader);
+	HeapTuple	result;
 	body = gql_pack_storage_record(kind, DatumGetInt64(values[0]),
 								   edge ? DatumGetInt64(values[1]) : 0,
 								   edge ? DatumGetInt64(values[2]) : 0,
@@ -243,6 +267,8 @@ gql_native_decode(HeapTuple tuple, TupleDesc desc)
 	Size		header;
 	uint8		allocated;
 
+	if (!(tuple->t_data->t_infomask2 & GQL_NATIVE_TUPLE))
+		return heap_copytuple(tuple);
 	allocated = gql_native_deform(tuple, desc, gql_native_check_desc(desc),
 								  values, nulls, 0, desc->natts, CurrentMemoryContext);
 	result = heap_form_tuple(desc, values, nulls);

@@ -34,10 +34,12 @@ extern uint8 gql_native_check_desc(TupleDesc desc);
 extern void gql_native_check_relation(Relation relation);
 extern void gql_native_check_write(Relation relation);
 extern HeapTuple gql_native_encode(HeapTuple tuple, TupleDesc desc);
+extern HeapTuple gql_native_form(Relation relation, HeapTuple tuple);
 /* Returns the attribute mask of owned copies; packed datums borrow the tuple. */
 extern uint8 gql_native_deform(HeapTuple tuple, TupleDesc desc, uint8 kind,
 							   Datum *values, bool *nulls, int first, int natts,
 							   MemoryContext owner);
+/* Returns a standard heap copy; a tuple already in that layout is copied. */
 extern HeapTuple gql_native_decode(HeapTuple tuple, TupleDesc desc);
 extern HeapTuple gql_native_toast(Relation relation, HeapTuple tuple,
 								  HeapTuple oldtuple, int options);

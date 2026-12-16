@@ -563,12 +563,60 @@ is($primary->safe_psql('postgres', q(
         SELECT md5(value #>> '{}') FROM gql.query('durable',
             'MATCH (n) WHERE GRAPH_ID(n) = 1 RETURN n.payload') AS t(value jsonb)
     )), $before_hash, 'GQL can read toasted native properties at wal_level logical');
-$error = '';
-isnt($primary->psql('postgres', q(SELECT gql.create_node('durable')),
-        stderr => \$error), 0, 'native writes reject unsupported logical WAL');
-like($error, qr/native writes do not support wal_level = logical/,
-    'logical decoding limitation is explicit rather than silent data loss');
-is($primary->safe_psql('postgres', $property_hash), $before_hash,
-    'logical WAL restriction does not prevent reading existing native rows');
+$primary->safe_psql('postgres', q(
+    SELECT pg_create_logical_replication_slot('graph_changes', 'test_decoding');
+    SELECT gql.create_node('durable', '{"name":"logical"}');
+    SELECT gql.set_properties('durable', '1', jsonb_build_object(
+        'payload', (SELECT string_agg(md5((i + 1)::text), '')
+                    FROM generate_series(1, 3000) AS i)));
+    BEGIN;
+    SELECT gql.create_node('durable', '{"name":"rolled back"}');
+    ROLLBACK;
+));
+my $logical_id = $primary->safe_psql('postgres', q(
+    SELECT id FROM gql.nodes('durable') WHERE properties->>'name' = 'logical'
+));
+my $logical_hash = $primary->safe_psql('postgres', $property_hash);
+isnt($logical_hash, $before_hash, 'native writes succeed at wal_level logical');
+my $changes = $primary->safe_psql('postgres', q(
+    SELECT string_agg(data, E'\n') FROM pg_logical_slot_get_changes('graph_changes', NULL, NULL)
+    WHERE data ~ '^table durable\.nodes'
+));
+like($changes, qr/^table durable\.nodes: INSERT: id\[gql\.graphid\]:'$logical_id' properties\[jsonb\]:'\{"name": "logical"\}'/m,
+    'logical decoding reads native node inserts as heap tuples');
+my ($decoded_payload) = $changes =~ /^table durable\.nodes: UPDATE: id\[gql\.graphid\]:'1' properties\[jsonb\]:'[^\n]*"payload": "([0-9a-f]+)"/m;
+ok(defined $decoded_payload, 'logical decoding reads toasted native updates');
+is($primary->safe_psql('postgres', qq(SELECT md5('$decoded_payload'))), $logical_hash,
+    'decoded toasted property matches the stored value');
+unlike($changes, qr/rolled back/, 'rolled-back native writes are not decoded');
+$primary->safe_psql('postgres', qq(SELECT gql.delete_node('durable', '$logical_id')));
+like($primary->safe_psql('postgres', q(
+        SELECT string_agg(data, E'\n') FROM pg_logical_slot_get_changes('graph_changes', NULL, NULL)
+        WHERE data ~ '^table durable\.nodes'
+    )), qr/^table durable\.nodes: DELETE: id\[gql\.graphid\]:'$logical_id'$/m,
+    'logical decoding reads native deletes by replica identity');
+$primary->safe_psql('postgres', q(
+    SELECT gql.create_node('durable', '{"name":"heap layout"}');
+    SELECT pg_drop_replication_slot('graph_changes');
+));
+$primary->stop('immediate');
+$primary->start;
+is($primary->safe_psql('postgres', $property_hash), $logical_hash,
+    'rows written at wal_level logical survive crash recovery');
+$primary->stop;
+$primary->adjust_conf('postgresql.conf', 'wal_level', 'replica');
+$primary->start;
+is($primary->safe_psql('postgres', q(
+        SELECT count(*) FROM gql.nodes('durable') WHERE properties->>'name' = 'heap layout'
+    )), '1', 'rows written at wal_level logical stay readable at replica');
+$primary->safe_psql('postgres', q(
+    SELECT gql.set_properties('durable', id, '{"name":"native again"}')
+    FROM gql.nodes('durable') WHERE properties->>'name' = 'heap layout';
+));
+is($primary->safe_psql('postgres', q(
+        SELECT count(*) FROM gql.nodes('durable') WHERE properties->>'name' = 'native again'
+    )), '1', 'heap-layout rows can be updated back to the native layout');
+is($primary->safe_psql('postgres', $property_hash), $logical_hash,
+    'mixed tuple layouts keep toasted properties readable');
 $primary->stop;
 done_testing();

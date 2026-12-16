@@ -346,8 +346,9 @@ paths, core TOAST and physical WAL, directional B-trees, bounded compressed
 adjacency, delta and batch compaction. Its own acceptance cases include RLS,
 SSI, old snapshots, concurrent publication, logical/physical restore, standby
 and PITR, plus physical native-frame/TOAST checks and rewrite/index acceptance.
-The baseline requires PostgreSQL 18.7, fixes native column layouts, rejects AM
-conversion and native mutations at `wal_level = logical`; it does not claim GQL
+The baseline requires PostgreSQL 18.7, fixes native column layouts and rejects AM
+conversion; at `wal_level = logical` native rows use the heap tuple layout so
+logical decoding reads them. It does not claim GQL
 conformance or measured hundred-million-node capacity.
 
 Phase 1 must introduce isolation and recovery tests alongside the first storage

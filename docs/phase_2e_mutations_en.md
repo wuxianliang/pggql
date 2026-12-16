@@ -323,7 +323,7 @@ are read under the command snapshot and are not locked for writing.
 Old REPEATABLE READ snapshots can instead raise
 `40001`; deadlocks and serialization failures are surfaced for caller retry.
 Read-only transactions reject writes. IDs/endpoints, native MVCC/TOAST/WAL and
-the prohibition on native writes at `wal_level = logical` are unchanged.
+the heap-layout tuples native writes store at `wal_level = logical` are unchanged.
 Node deletion remains RESTRICT, not cascade (`23001` for the PostgreSQL 18
 RESTRICT check); even hidden referencing edges can prevent node deletion.
 

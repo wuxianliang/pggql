@@ -196,10 +196,15 @@ including `SET ACCESS METHOD DEFAULT` when the default is native;
 read/write paths also validate descriptors. Indexes, policies, grants, relation/
 schema renames, VACUUM and supported rewrites retain normal behavior. Changing
 the table AM is unsupported. Do not disable the layout trigger.
-Native row mutations/rewrite require `wal_level = replica` or `minimal`;
-`logical` raises `0A000` before native data changes rather than emitting
-undecodable logical tuples. Existing rows remain readable. Logical replication
-requires a separate implementation.
+Native row mutations/rewrite work at every `wal_level`. While a native table is
+logically logged (`wal_level = logical`), new row versions are stored and
+WAL-logged in the standard heap layout instead of the compact native body, so
+logical decoding reads graph inserts, updates (including TOAST) and deletes as
+ordinary heap tuples; deletes and updates log the replica identity from the
+decoded old row. Readers accept both layouts, so rows written under either
+setting stay readable and updatable after `wal_level` changes. Decoded output
+is checked with `test_decoding`; applying it on a logical replication subscriber
+is not yet validated.
 
 ## Graph ownership and identity
 
@@ -425,7 +430,10 @@ every server before querying restored or physically replicated graphs. The TAP
 suite exercises process-crash replay before/after compaction commit, logical restore, `pg_basebackup`, hot-standby
 reads and promotion, and archive PITR to a named point before an edge replacement,
 checking both directions, toasted properties and RLS. It does not simulate power loss
-or validate logical replication.
+or validate a logical replication subscriber; it does check `test_decoding`
+output for native inserts, TOAST updates, rollback and deletes at
+`wal_level = logical`, crash recovery of those rows, and their reads and
+updates after switching back to `replica`.
 
 `storage` compares all 24 start/direction/hop combinations to the independent
 oracle and covers ID exhaustion, rollback, resource limits and maintenance.

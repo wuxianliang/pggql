@@ -196,8 +196,9 @@ CLUSTER/VACUUM FULL, bitmap/TID/sample scans, actual parallel workers, JIT and D
 rejection. `test/t/002_storage.pl` adds process-crash recovery, logical restore,
 `pg_basebackup`, hot-standby reads/promotion, and archive PITR, including chunk
 publication, directory splits/merges, RLS and persisted native frames/TOAST across
-replay, restore and standby. Native mutations explicitly reject
-`wal_level = logical`; logical replication is not implemented. Small test VMs do not establish hundred-million-node
+replay, restore and standby. At `wal_level = logical`, native mutations store
+logical-decodable heap-layout tuples, checked with `test_decoding`; a logical
+replication subscriber is not yet validated. Small test VMs do not establish hundred-million-node
 capacity or numerical performance targets.
 
 The [Phase 2a query suite](phase_2a_query_en.md) adds parser/analyzer/execution

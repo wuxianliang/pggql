@@ -272,7 +272,7 @@ RETURN が `PATH_LENGTH(p)` のような定数だけの場合も同じとする�
 `max_rows` と `max_mutations` を適用する。
 更新件数は新規のグラフ要素だけを数え、照合済み要素、予約行や trigger の作業は含めない。
 文エラーと savepoint rollback は挿入要素と予約を両方取り消す。
-確定した ID は削除後も再利用しない。MVCC、WAL、`wal_level = logical` の制限は
+確定した ID は削除後も再利用しない。MVCC、WAL、`wal_level = logical` での動作は
 ネイティブストレージのものを維持する。
 
 `query_insert`、`query_pattern_insert`、`query_insert_rls`、`storage_query_insert` は、
